@@ -1,0 +1,16 @@
+# Cache files
+*.pkl
+__pycache__/
+*.pyc
+
+# Environment
+.env
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store

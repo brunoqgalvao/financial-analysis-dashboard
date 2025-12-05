@@ -26,6 +26,7 @@ ASSETS = {
     'CDI': {'name': 'CDI (100%)', 'color': 'green', 'type': 'fixed_income', 'country': 'BR'},
     'IBOV': {'name': 'Ibovespa', 'color': 'orange', 'type': 'equity', 'country': 'BR'},
     'TBILL': {'name': 'US T-Bill', 'color': 'purple', 'type': 'fixed_income', 'country': 'US'},
+    'AGG': {'name': 'US Agg Bond', 'color': 'red', 'type': 'fixed_income', 'country': 'US'},
 }
 
 
@@ -114,6 +115,17 @@ def get_period_analysis(df, start_date, end_date):
             result['tbill_brl_return'] = ((1 + result['tbill_usd_return']/100) * (1 + result['brl_change']/100) - 1) * 100
             result['tbill_brl_cagr'] = annualize_return(result['tbill_brl_return'], result['years'])
 
+    # AGG - US Aggregate Bond (native: USD)
+    if 'AGG_index' in period_df.columns:
+        agg_data = period_df['AGG_index'].dropna()
+        if len(agg_data) > 1:
+            agg_start = agg_data.iloc[0]
+            agg_end = agg_data.iloc[-1]
+            result['agg_usd_return'] = calculate_return(agg_start, agg_end)
+            result['agg_usd_cagr'] = annualize_return(result['agg_usd_return'], result['years'])
+            result['agg_brl_return'] = ((1 + result['agg_usd_return']/100) * (1 + result['brl_change']/100) - 1) * 100
+            result['agg_brl_cagr'] = annualize_return(result['agg_brl_return'], result['years'])
+
     # Create normalized series for plotting
     period_df = period_df.copy()
     period_df['SP500_norm'] = 100 * period_df['SP500'] / sp_start
@@ -128,6 +140,10 @@ def get_period_analysis(df, start_date, end_date):
     if 'TBILL_index' in period_df.columns and 'tbill_usd_return' in result:
         period_df['TBILL_norm'] = 100 * period_df['TBILL_index'] / tbill_start
         period_df['TBILL_BRL_norm'] = period_df['TBILL_norm'] * (period_df['USDBRL'] / fx_start)
+
+    if 'AGG_index' in period_df.columns and 'agg_usd_return' in result:
+        period_df['AGG_norm'] = 100 * period_df['AGG_index'] / agg_start
+        period_df['AGG_BRL_norm'] = period_df['AGG_norm'] * (period_df['USDBRL'] / fx_start)
 
     result['df'] = period_df
 
@@ -183,6 +199,13 @@ def calculate_all_rolling_periods(df, period_years):
                 row['tbill_usd_cagr'] = analysis['tbill_usd_cagr']
                 row['tbill_brl_cagr'] = analysis['tbill_brl_cagr']
 
+            # Add AGG if available
+            if 'agg_usd_return' in analysis:
+                row['agg_usd_return'] = analysis['agg_usd_return']
+                row['agg_brl_return'] = analysis['agg_brl_return']
+                row['agg_usd_cagr'] = analysis['agg_usd_cagr']
+                row['agg_brl_cagr'] = analysis['agg_brl_cagr']
+
             results.append(row)
 
     return pd.DataFrame(results)
@@ -190,7 +213,7 @@ def calculate_all_rolling_periods(df, period_years):
 
 def main():
     st.title("📈 Financial Analysis Dashboard")
-    st.markdown("**Compare S&P 500, CDI, Ibovespa, and US T-Bills in USD and BRL**")
+    st.markdown("**Compare S&P 500, CDI, Ibovespa, US T-Bills, and US Agg Bond in USD and BRL**")
 
     # Load data
     with st.spinner("Loading financial data..."):
@@ -204,6 +227,8 @@ def main():
         available_assets.append('Ibovespa')
     if 'TBILL_index' in df.columns:
         available_assets.append('US T-Bill')
+    if 'AGG_index' in df.columns:
+        available_assets.append('US Agg Bond (AGG)')
 
     st.info(f"Available assets: {', '.join(available_assets)}")
 
@@ -249,6 +274,10 @@ def main():
         if 'TBILL_rate' in df.columns:
             display_cols.extend(['TBILL_rate', 'TBILL_index'])
             col_names.extend(['T-Bill Rate (%)', 'T-Bill Index'])
+
+        if 'AGG' in df.columns:
+            display_cols.extend(['AGG', 'AGG_index'])
+            col_names.extend(['AGG Price', 'AGG Index'])
 
         # Filter and display data
         mask = (df.index >= pd.Timestamp(data_start)) & (df.index <= pd.Timestamp(data_end))
@@ -339,6 +368,11 @@ def main():
                         usd_data['Total Return'].append(f"{analysis['tbill_usd_return']:.1f}%")
                         usd_data['Annualized (CAGR)'].append(f"{analysis['tbill_usd_cagr']:.2f}%")
 
+                    if 'agg_usd_return' in analysis:
+                        usd_data['Asset'].append('US Agg Bond (AGG)')
+                        usd_data['Total Return'].append(f"{analysis['agg_usd_return']:.1f}%")
+                        usd_data['Annualized (CAGR)'].append(f"{analysis['agg_usd_cagr']:.2f}%")
+
                     st.dataframe(pd.DataFrame(usd_data), use_container_width=True, hide_index=True)
 
                 with col2:
@@ -367,6 +401,11 @@ def main():
                         brl_data['Asset'].append('US T-Bill (BRL)')
                         brl_data['Total Return'].append(f"{analysis['tbill_brl_return']:.1f}%")
                         brl_data['Annualized (CAGR)'].append(f"{analysis['tbill_brl_cagr']:.2f}%")
+
+                    if 'agg_brl_return' in analysis:
+                        brl_data['Asset'].append('US Agg Bond (BRL)')
+                        brl_data['Total Return'].append(f"{analysis['agg_brl_return']:.1f}%")
+                        brl_data['Annualized (CAGR)'].append(f"{analysis['agg_brl_cagr']:.2f}%")
 
                     st.dataframe(pd.DataFrame(brl_data), use_container_width=True, hide_index=True)
 
@@ -399,6 +438,11 @@ def main():
                             x=period_df.index, y=period_df['TBILL_norm'],
                             name='US T-Bill', line=dict(color='purple', width=2)
                         ))
+                    if 'AGG_norm' in period_df.columns:
+                        fig.add_trace(go.Scatter(
+                            x=period_df.index, y=period_df['AGG_norm'],
+                            name='US Agg Bond', line=dict(color='red', width=2)
+                        ))
                     title = 'Performance in USD (Normalized to 100)'
                 else:
                     fig.add_trace(go.Scatter(
@@ -418,6 +462,11 @@ def main():
                         fig.add_trace(go.Scatter(
                             x=period_df.index, y=period_df['TBILL_BRL_norm'],
                             name='US T-Bill (BRL)', line=dict(color='purple', width=2)
+                        ))
+                    if 'AGG_BRL_norm' in period_df.columns:
+                        fig.add_trace(go.Scatter(
+                            x=period_df.index, y=period_df['AGG_BRL_norm'],
+                            name='US Agg Bond (BRL)', line=dict(color='red', width=2)
                         ))
                     title = 'Performance in BRL (Normalized to 100)'
 
@@ -461,6 +510,9 @@ def main():
                 if 'tbill_usd_cagr' in rolling_df.columns:
                     stats_cols.append('tbill_usd_cagr')
                     stats_names.append('T-Bill')
+                if 'agg_usd_cagr' in rolling_df.columns:
+                    stats_cols.append('agg_usd_cagr')
+                    stats_names.append('Agg Bond')
             else:
                 stats_cols = ['sp500_brl_cagr', 'cdi_brl_cagr']
                 stats_names = ['S&P 500 (BRL)', 'CDI']
@@ -470,6 +522,9 @@ def main():
                 if 'tbill_brl_cagr' in rolling_df.columns:
                     stats_cols.append('tbill_brl_cagr')
                     stats_names.append('T-Bill (BRL)')
+                if 'agg_brl_cagr' in rolling_df.columns:
+                    stats_cols.append('agg_brl_cagr')
+                    stats_names.append('Agg Bond (BRL)')
 
             stats_data = {}
             for col, name in zip(stats_cols, stats_names):
@@ -518,7 +573,7 @@ def main():
             for col, name, color in zip(
                 stats_cols,
                 stats_names,
-                ['blue', 'green', 'orange', 'purple'][:len(stats_cols)]
+                ['blue', 'green', 'orange', 'purple', 'red', 'brown'][:len(stats_cols)]
             ):
                 fig.add_trace(go.Scatter(
                     x=rolling_df['start_date'],
@@ -550,6 +605,8 @@ def main():
                     show_cols.append('ibov_usd_cagr')
                 if 'tbill_usd_cagr' in display_rolling.columns:
                     show_cols.append('tbill_usd_cagr')
+                if 'agg_usd_cagr' in display_rolling.columns:
+                    show_cols.append('agg_usd_cagr')
                 show_cols.append('brl_change')
             else:
                 show_cols = ['start_date', 'end_date', 'sp500_brl_cagr', 'cdi_brl_cagr']
@@ -557,6 +614,8 @@ def main():
                     show_cols.append('ibov_brl_cagr')
                 if 'tbill_brl_cagr' in display_rolling.columns:
                     show_cols.append('tbill_brl_cagr')
+                if 'agg_brl_cagr' in display_rolling.columns:
+                    show_cols.append('agg_brl_cagr')
                 show_cols.append('brl_change')
 
             st.dataframe(display_rolling[show_cols], use_container_width=True, height=400)
@@ -592,6 +651,9 @@ def main():
 
                         if 'tbill_usd_cagr' in rolling.columns:
                             row['Avg T-Bill CAGR'] = f"{rolling['tbill_usd_cagr'].mean():.2f}%"
+
+                        if 'agg_usd_cagr' in rolling.columns:
+                            row['Avg Agg Bond CAGR'] = f"{rolling['agg_usd_cagr'].mean():.2f}%"
                     else:
                         sp_wins = (rolling['sp500_brl_cagr'] > rolling['cdi_brl_cagr']).sum()
                         row['S&P vs CDI'] = f"S&P: {sp_wins/total*100:.0f}% / CDI: {(total-sp_wins)/total*100:.0f}%"
@@ -605,6 +667,9 @@ def main():
 
                         if 'tbill_brl_cagr' in rolling.columns:
                             row['Avg T-Bill CAGR'] = f"{rolling['tbill_brl_cagr'].mean():.2f}%"
+
+                        if 'agg_brl_cagr' in rolling.columns:
+                            row['Avg Agg Bond CAGR'] = f"{rolling['agg_brl_cagr'].mean():.2f}%"
 
                     summary_data.append(row)
 

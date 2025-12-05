@@ -108,6 +108,28 @@ def fetch_fed_funds_rate():
     return None
 
 
+def fetch_agg_data(start_date='1995-01-01'):
+    """
+    Fetch AGG (iShares Core US Aggregate Bond ETF) data
+    This is a broad US bond market index including treasuries, corporates, and MBS
+    Available from 2003
+    """
+    print("Fetching AGG (US Aggregate Bond) data...")
+    agg = yf.download('AGG', start=start_date, end=datetime.now().strftime('%Y-%m-%d'), progress=False)
+
+    if isinstance(agg.columns, pd.MultiIndex):
+        agg.columns = agg.columns.get_level_values(0)
+
+    if len(agg) > 0:
+        agg = agg[['Close']].rename(columns={'Close': 'AGG'})
+        agg.index = pd.to_datetime(agg.index).tz_localize(None)
+        agg.index.name = 'Date'
+        print(f"  AGG data: {len(agg)} records from {agg.index.min().strftime('%Y-%m-%d')}")
+        return agg
+
+    return None
+
+
 def fetch_cdi_data():
     """Fetch CDI historical data from BCB in chunks"""
     print("Fetching CDI data from BCB...")
@@ -169,6 +191,7 @@ def fetch_all_data(use_cache=True):
     usdbrl = fetch_usdbrl_data()
     ust = fetch_us_treasury_data()
     tbill = fetch_fed_funds_rate()
+    agg = fetch_agg_data()
 
     if cdi is None:
         raise Exception("Failed to fetch CDI data")
@@ -221,6 +244,12 @@ def fetch_all_data(use_cache=True):
         if len(tbill_filtered) > 0:
             merged = pd.concat([merged, tbill_filtered[['TBILL_rate', 'TBILL_index']]], axis=1)
 
+    # Add AGG (US Aggregate Bond) if available
+    if agg is not None and len(agg) > 0:
+        agg_filtered = agg[start_date:end_date]
+        if len(agg_filtered) > 0:
+            merged = pd.concat([merged, agg_filtered[['AGG']]], axis=1)
+
     # Forward fill missing values (weekends/holidays differ between markets)
     merged = merged.ffill()
 
@@ -257,6 +286,12 @@ def fetch_all_data(use_cache=True):
 
     if 'TBILL_index' in merged.columns:
         merged['TBILL_BRL_index'] = merged['TBILL_index'] * (merged['USDBRL'] / initial_fx)
+
+    # AGG index and BRL conversion
+    if 'AGG' in merged.columns:
+        first_agg = merged['AGG'].dropna().iloc[0]
+        merged['AGG_index'] = 100 * merged['AGG'] / first_agg
+        merged['AGG_BRL_index'] = merged['AGG_index'] * (merged['USDBRL'] / initial_fx)
 
     # Save to cache
     merged.to_pickle(DATA_CACHE_FILE)
